@@ -4,23 +4,25 @@ set -euo pipefail
 # ==========================================================
 # 9Router VPS Installer (Docker + Swap)
 # Pemakaian:
-#   bash install-9router.sh                       -> aman (127.0.0.1, SSH tunnel / HTTPS proxy)
-#   bash install-9router.sh --public              -> akses langsung http://IP_VPS:20128
-#   bash install-9router.sh --public --clean-old  -> sekalian hentikan 9router lama (PM2/systemd)
+#   bash install-9router.sh              -> default: buka langsung http://IP_VPS:20128
+#   bash install-9router.sh --clean-old  -> sekalian hentikan 9router lama (PM2/systemd)
+#   bash install-9router.sh --local      -> aman: bind 127.0.0.1 (SSH tunnel / HTTPS proxy)
 # ==========================================================
 
 INSTALL_DIR="${HOME}/9router"
 PORT="20128"
-BIND_PUBLIC=0
+BIND_PUBLIC=1
 CLEAN_OLD=0
 
 for arg in "$@"; do
   case "$arg" in
     --public) BIND_PUBLIC=1 ;;
+    --local) BIND_PUBLIC=0 ;;
     --clean-old) CLEAN_OLD=1 ;;
     -h|--help)
-      echo "Pemakaian: bash $0 [--public] [--clean-old]"
-      echo "  --public     Buka port ${PORT} ke IP publik (bukan hanya 127.0.0.1)"
+      echo "Pemakaian: bash $0 [--local] [--public] [--clean-old]"
+      echo "  (default)    Buka port ${PORT} ke IP publik (http://IP_VPS:${PORT})"
+      echo "  --local      Kunci port ${PORT} ke 127.0.0.1 (SSH tunnel / reverse proxy HTTPS)"
       echo "  --clean-old  Hentikan instalasi 9router lama (PM2/systemd/npm) sebelum install"
       exit 0
       ;;
@@ -204,11 +206,16 @@ volumes:
     name: 9router-data
 EOF
 
-# Buka UFW hanya jika mode publik dan UFW sudah aktif
-if [ "$BIND_PUBLIC" -eq 1 ] && command -v ufw >/dev/null 2>&1; then
-  if $SUDO ufw status 2>/dev/null | grep -qi "Status: active"; then
+# Buka firewall (UFW / firewalld) jika aktif dan mode publik
+if [ "$BIND_PUBLIC" -eq 1 ]; then
+  if command -v ufw >/dev/null 2>&1 && $SUDO ufw status 2>/dev/null | grep -qi "Status: active"; then
     $SUDO ufw allow "${PORT}/tcp" >/dev/null || true
     echo "  [OK] Port ${PORT}/tcp dibuka di UFW."
+  fi
+  if command -v firewall-cmd >/dev/null 2>&1 && $SUDO firewall-cmd --state >/dev/null 2>&1; then
+    $SUDO firewall-cmd --permanent --add-port="${PORT}/tcp" >/dev/null 2>&1 || true
+    $SUDO firewall-cmd --reload >/dev/null 2>&1 || true
+    echo "  [OK] Port ${PORT}/tcp dibuka di firewalld."
   fi
 fi
 
@@ -229,6 +236,14 @@ else
   echo "      Cek log: ${DOCKER} logs -f 9router"
 fi
 
+PUBLIC_IP="$(curl -4fsS --max-time 5 https://api.ipify.org 2>/dev/null \
+  || curl -4fsS --max-time 5 https://ifconfig.me 2>/dev/null \
+  || hostname -I 2>/dev/null | awk '{print $1}' \
+  || true)"
+if [ -z "${PUBLIC_IP}" ]; then
+  PUBLIC_IP="<IP_VPS>"
+fi
+
 echo ""
 echo "========================================"
 echo "  SELESAI!"
@@ -242,12 +257,12 @@ echo "Cek log         : ${DOCKER} logs -f 9router"
 echo "Update 9Router  : ${DOCKER} compose -f ${INSTALL_DIR}/docker-compose.yml pull && ${DOCKER} compose -f ${INSTALL_DIR}/docker-compose.yml up -d"
 echo ""
 if [ "$BIND_PUBLIC" -eq 1 ]; then
-  echo "Akses Dashboard : http://<IP_VPS>:${PORT}"
+  echo "Akses Dashboard : http://${PUBLIC_IP}:${PORT}"
   echo "Catatan keamanan: Segera ganti password setelah login. Buka port ${PORT}"
   echo "                  di firewall panel provider jika belum bisa dibuka."
 else
   echo "Akses via SSH tunnel (dari komputer lokal):"
-  echo "  ssh -L ${PORT}:127.0.0.1:${PORT} <user>@<IP_VPS>"
+  echo "  ssh -L ${PORT}:127.0.0.1:${PORT} <user>@${PUBLIC_IP}"
   echo "Lalu buka: http://localhost:${PORT}"
 fi
 echo "========================================"

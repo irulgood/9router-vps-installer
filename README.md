@@ -9,23 +9,24 @@ Script installer otomatis untuk menjalankan [9Router](https://github.com/decolua
 - Menginstall Docker otomatis jika belum tersedia.
 - Membuat `.env` acak (`INITIAL_PASSWORD` & `JWT_SECRET`) tanpa menimpa file `.env` lama saat update.
 - Menggunakan image resmi `decolua/9router:latest` dengan `restart: always` dan rotasi log.
-- Opsi `--public` untuk akses langsung via `http://IP_VPS:20128` (default aman: `127.0.0.1`).
+- Default langsung terbuka ke IP publik VPS (`http://IP_VPS:20128`) + deteksi IP otomatis & buka port `20128/tcp` di UFW/firewalld jika aktif.
+- Opsi `--local` untuk mengunci port ke `127.0.0.1` (SSH tunnel / reverse proxy HTTPS).
 
 ## Cara Install (1 Perintah)
 
-### 1. Akses langsung via IP VPS (`http://IP_VPS:20128`)
+### 1. Akses langsung via IP VPS (`http://IP_VPS:20128`) — Default
 ```bash
-curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --public
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash
 ```
 Jika sebelumnya sudah ada instalasi 9Router lama (npm/PM2/systemd), tambahkan `--clean-old`:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --public --clean-old
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --clean-old
 ```
 
 ### 2. Mode aman (SSH Tunnel / Reverse Proxy HTTPS)
 Port hanya di-bind ke `127.0.0.1:20128`:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --local
 ```
 Lalu akses dari komputer lokal via SSH tunnel:
 ```bash
@@ -37,7 +38,7 @@ Buka `http://localhost:20128`.
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh
 chmod +x install-9router.sh
-bash install-9router.sh --public --clean-old
+bash install-9router.sh --clean-old
 ```
 
 ## Perintah Penting Setelah Install
@@ -56,5 +57,5 @@ bash install-9router.sh --public --clean-old
 
 ## Catatan Penting
 - **Jangan** menjalankan perintah `9router` (npm) lagi di terminal jika sudah memakai Docker agar tidak terjadi error `EADDRINUSE` di port `20128`.
-- Jika memakai mode `--public`, segera **ganti password dashboard** setelah login pertama dan pastikan port TCP `20128` dibuka di firewall panel VPS provider jika belum bisa diakses.
-- Untuk penggunaan jangka panjang yang lebih aman, disarankan memakai domain + HTTPS (Caddy/Nginx) dengan mode default (`127.0.0.1`).
+- Karena default membuka akses publik via HTTP (`http://IP_VPS:20128`), segera **ganti password dashboard** setelah login pertama dan pastikan port TCP `20128` dibuka di firewall panel VPS provider jika belum bisa diakses.
+- Untuk penggunaan jangka panjang yang lebih aman, disarankan memakai domain + HTTPS (Caddy/Nginx) dengan opsi `--local` (`127.0.0.1`).
