@@ -1,2 +1,60 @@
-# 9router-vps-installer
-One-command Docker + Swap VPS installer for 9Router
+# 9Router VPS Installer (Docker + Swap)
+
+Script installer otomatis untuk menjalankan [9Router](https://github.com/decolua/9router) di VPS Linux (Ubuntu/Debian) menggunakan Docker Compose.
+
+## Fitur
+- Mengecek riwayat **OOM kill** & otomatis menambahkan **swap 2 GB** pada VPS RAM kecil (< 3.5 GB).
+- Mengatur batas heap `NODE_OPTIONS` otomatis untuk VPS RAM kecil (≤ 2.5 GB).
+- Mendeteksi bentrok port `20128` dan opsi `--clean-old` untuk mematikan sisa instalasi 9Router lama (PM2/systemd).
+- Menginstall Docker otomatis jika belum tersedia.
+- Membuat `.env` acak (`INITIAL_PASSWORD` & `JWT_SECRET`) tanpa menimpa file `.env` lama saat update.
+- Menggunakan image resmi `decolua/9router:latest` dengan `restart: always` dan rotasi log.
+- Opsi `--public` untuk akses langsung via `http://IP_VPS:20128` (default aman: `127.0.0.1`).
+
+## Cara Install (1 Perintah)
+
+### 1. Akses langsung via IP VPS (`http://IP_VPS:20128`)
+```bash
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --public
+```
+Jika sebelumnya sudah ada instalasi 9Router lama (npm/PM2/systemd), tambahkan `--clean-old`:
+```bash
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash -s -- --public --clean-old
+```
+
+### 2. Mode aman (SSH Tunnel / Reverse Proxy HTTPS)
+Port hanya di-bind ke `127.0.0.1:20128`:
+```bash
+curl -fsSL https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh | bash
+```
+Lalu akses dari komputer lokal via SSH tunnel:
+```bash
+ssh -L 20128:127.0.0.1:20128 <user>@<IP_VPS>
+```
+Buka `http://localhost:20128`.
+
+### 3. Download dulu (disarankan untuk user non-root dengan `sudo`)
+```bash
+curl -fsSLO https://raw.githubusercontent.com/irulgood/9router-vps-installer/main/install-9router.sh
+chmod +x install-9router.sh
+bash install-9router.sh --public --clean-old
+```
+
+## Perintah Penting Setelah Install
+- Lihat password login awal:
+  ```bash
+  grep INITIAL_PASSWORD ~/9router/.env
+  ```
+- Cek log 9Router:
+  ```bash
+  docker logs -f 9router
+  ```
+- Update ke versi terbaru:
+  ```bash
+  docker compose -f ~/9router/docker-compose.yml pull && docker compose -f ~/9router/docker-compose.yml up -d
+  ```
+
+## Catatan Penting
+- **Jangan** menjalankan perintah `9router` (npm) lagi di terminal jika sudah memakai Docker agar tidak terjadi error `EADDRINUSE` di port `20128`.
+- Jika memakai mode `--public`, segera **ganti password dashboard** setelah login pertama dan pastikan port TCP `20128` dibuka di firewall panel VPS provider jika belum bisa diakses.
+- Untuk penggunaan jangka panjang yang lebih aman, disarankan memakai domain + HTTPS (Caddy/Nginx) dengan mode default (`127.0.0.1`).
